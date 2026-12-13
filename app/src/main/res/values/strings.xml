@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">NEON LEGENDS</string>
+    <string name="tagline">OWN THE SPEED. RULE THE ROAD.</string>
+    <string name="loading_title">INITIALIZING ENGINE</string>
+    <string name="error_load_title">RENDERER LOAD FAILED</string>
+    <string name="error_load_retry">RETRY LAUNCH</string>
+</resources>

@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>NEON LEGENDS</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- 3D WebGL Viewport -->
+  <canvas id="game-canvas" aria-label="Neon Legends 3D Viewport"></canvas>
+  <div id="speed-lines" class="speed-lines hidden"></div>
+  <div id="nitro-pulse-edge" class="nitro-pulse-edge hidden"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-screen" class="overlay-screen active">
+    <div class="loading-card">
+      <div class="brand-badge">APEX MOTORSPORT ENGINE</div>
+      <h1 class="brand-title">NEON <span>LEGENDS</span></h1>
+      <p class="brand-tagline">OWN THE SPEED. RULE THE ROAD.</p>
+      <div class="progress-track">
+        <div id="loading-bar" class="progress-fill" style="width: 10%"></div>
+      </div>
+      <div id="loading-status" class="loading-status">Initializing 3D renderer...</div>
+    </div>
+  </div>
+
+  <!-- Fatal / WebGL Diagnostic Error Screen -->
+  <div id="error-screen" class="overlay-screen hidden">
+    <div class="error-card">
+      <div class="error-badge">GRAPHICS DIAGNOSTIC</div>
+      <h2>3D Renderer Unavailable</h2>
+      <p id="error-detail">Unable to initialize WebGL context.</p>
+      <div class="error-actions">
+        <button id="btn-retry-init" class="btn-primary">RETRY ENGINE</button>
+        <button id="btn-safe-mode" class="btn-secondary">LAUNCH SAFE LOW GRAPHICS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Menu UI -->
+  <div id="main-menu" class="ui-layer hidden">
+    <header class="top-bar safe-pad-top">
+      <div class="top-left">
+        <div class="menu-logo">NEON <span>LEGENDS</span></div>
+        <div class="menu-tagline">OWN THE SPEED. RULE THE ROAD.</div>
+      </div>
+      <div class="top-right">
+        <div class="stat-pill" id="profile-pill" title="Player Level & XP">
+          <span class="pill-label">LVL</span>
+          <span id="hud-player-level" class="pill-val">1</span>
+        </div>
+        <div class="stat-pill coins-pill">
+          <span class="pill-dot"></span>
+          <span id="hud-coins" class="pill-val">2,500</span>
+          <span class="pill-label">CR</span>
+        </div>
+        <button id="btn-daily-reward" class="btn-chip" data-sound="click">DAILY</button>
+        <button id="btn-profile" class="btn-chip" data-sound="click">PROFILE</button>
+        <button id="btn-settings" class="btn-icon" aria-label="Settings" data-sound="click">⚙</button>
+      </div>
+    </header>
+
+    <div class="menu-car-banner">
+      <div class="selected-car-label">FLAGSHIP MACHINE</div>
+      <div id="menu-car-name" class="selected-car-name">NEON X-ONE</div>
+      <div id="menu-car-class" class="selected-car-class">FLAGSHIP HYPERCAR • PR 829</div>
+    </div>
+
+    <footer class="menu-bottom safe-pad-bottom">
+      <div class="mode-cards">
+        <button id="btn-mode-career" class="mode-card primary-card" data-sound="click">
+          <span class="card-tag">9 EVENTS</span>
+          <span class="card-title">CAREER</span>
+          <span class="card-sub">Championship Ladder</span>
+        </button>
+        <button id="btn-mode-freedrive" class="mode-card" data-sound="click">
+          <span class="card-tag">OPEN RUN</span>
+          <span class="card-title">FREE DRIVE</span>
+          <span class="card-sub">Explore &amp; Test</span>
+        </button>
+        <button id="btn-mode-timetrial" class="mode-card" data-sound="click">
+          <span class="card-tag">HOTLAP</span>
+          <span class="card-title">TIME TRIAL</span>
+          <span class="card-sub">Beat Best Time</span>
+        </button>
+        <button id="btn-mode-drift" class="mode-card" data-sound="click">
+          <span class="card-tag">SLIDE PRO</span>
+          <span class="card-title">DRIFT</span>
+          <span class="card-sub">Target Score</span>
+        </button>
+        <button id="btn-mode-stunt" class="mode-card" data-sound="click">
+          <span class="card-tag">AIRBORNE</span>
+          <span class="card-title">STUNT</span>
+          <span class="card-sub">Jumps &amp; Spins</span>
+        </button>
+      </div>
+      <div class="menu-cta-col">
+        <button id="btn-open-garage" class="btn-garage" data-sound="click">
+          <span>GARAGE &amp; CUSTOMIZE</span>
+        </button>
+        <button id="btn-quick-race" class="btn-play-now" data-sound="start">
+          <span>PLAY NOW</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Garage & Customization UI -->
+  <div id="garage-screen" class="ui-layer hidden">
+    <header class="top-bar safe-pad-top">
+      <div class="top-left row-gap">
+        <button id="btn-garage-back" class="btn-back" data-sound="click">← MENU</button>
+        <div>
+          <div class="screen-heading">EXHIBITION GARAGE</div>
+          <div class="screen-sub">DRAG TO ORBIT • PINCH TO ZOOM</div>
+        </div>
+      </div>
+      <div class="top-right">
+        <div class="camera-presets">
+          <button class="cam-preset active" data-cam="threeQuarter">3/4</button>
+          <button class="cam-preset" data-cam="front">FRONT</button>
+          <button class="cam-preset" data-cam="rear">REAR</button>
+          <button class="cam-preset" data-cam="left">LEFT</button>
+          <button class="cam-preset" data-cam="right">RIGHT</button>
+          <button id="btn-cam-reset" class="cam-reset-btn" title="Reset Camera">⟲</button>
+        </div>
+        <button id="btn-toggle-garage-panel" class="btn-chip" data-sound="click">HIDE UI</button>
+        <div class="stat-pill coins-pill">
+          <span class="pill-dot"></span>
+          <span id="garage-coins" class="pill-val">2,500</span>
+          <span class="pill-label">CR</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="garage-body">
+      <aside id="garage-left-panel" class="garage-left-panel">
+        <div class="garage-car-header">
+          <div>
+            <div id="garage-car-class-badge" class="card-tag">FLAGSHIP HYPERCAR</div>
+            <div id="garage-car-title" class="garage-car-title">NEON X-ONE</div>
+          </div>
+          <div id="garage-pr-badge" class="pr-badge">PR 829</div>
+        </div>
+        <div id="garage-car-desc" class="garage-car-desc">Wide, low liquid-silver flagship hypercar.</div>
+        <div class="stats-grid" id="garage-stats-grid"></div>
+        <div class="garage-tabs">
+          <button class="gtab active" data-tab="overview">SPECS</button>
+          <button class="gtab" data-tab="upgrades">UPGRADES</button>
+          <button class="gtab" data-tab="custom">CUSTOMIZE</button>
+        </div>
+        <div id="garage-tab-content" class="garage-tab-content"></div>
+      </aside>
+
+      <div id="garage-touch-zone" class="garage-touch-zone" aria-label="3D Car Inspection Viewport"></div>
+
+      <aside class="garage-right-actions">
+        <div id="garage-anim-bar" class="garage-anim-bar">
+          <button id="btn-anim-doors" class="anim-chip" data-sound="click">DOORS</button>
+          <button id="btn-anim-lights" class="anim-chip active" data-sound="click">LIGHTS</button>
+          <button id="btn-anim-wheels" class="anim-chip" data-sound="click">SPIN</button>
+        </div>
+        <div id="garage-unlock-info" class="unlock-info"></div>
+        <button id="btn-garage-action" class="btn-primary full-w" data-sound="click">SELECT CAR</button>
+        <button id="btn-garage-race" class="btn-play-now full-w" data-sound="start">RACE NOW</button>
+      </aside>
+    </div>
+
+    <div id="garage-car-strip" class="garage-car-strip safe-pad-bottom"></div>
+  </div>
+
+  <!-- Mode / Track / Career Setup Modal -->
+  <div id="setup-modal" class="modal-backdrop hidden">
+    <div class="modal-panel wide-modal">
+      <div class="modal-header">
+        <div>
+          <div id="setup-modal-kicker" class="modal-kicker">EVENT SELECT</div>
+          <h2 id="setup-modal-title">SELECT CIRCUIT</h2>
+        </div>
+        <button id="btn-close-setup" class="btn-close">✕</button>
+      </div>
+      <div id="setup-modal-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button id="btn-launch-event" class="btn-play-now">START EVENT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings / Profile / Daily Modal -->
+  <div id="info-modal" class="modal-backdrop hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="info-modal-title">SETTINGS</h2>
+        <button id="btn-close-info" class="btn-close">✕</button>
+      </div>
+      <div id="info-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Gameplay Racing HUD -->
+  <div id="race-hud" class="ui-layer hidden">
+    <div class="hud-top safe-pad-top">
+      <div class="hud-top-left">
+        <div class="hud-box" id="hud-pos-box">
+          <span class="hud-k">POS</span>
+          <span id="hud-pos" class="hud-v">1/4</span>
+        </div>
+        <div class="hud-box" id="hud-lap-box">
+          <span class="hud-k">LAP</span>
+          <span id="hud-lap" class="hud-v">1/2</span>
+        </div>
+        <div class="hud-box">
+          <span class="hud-k" id="hud-timer-label">TIME</span>
+          <span id="hud-timer" class="hud-v mono">00:00.0</span>
+        </div>
+        <div class="hud-box" id="hud-objective-box">
+          <span class="hud-k" id="hud-obj-label">TARGET</span>
+          <span id="hud-obj-val" class="hud-v">—</span>
+        </div>
+      </div>
+
+      <div class="hud-top-center">
+        <div id="hud-drift-banner" class="drift-banner hidden">
+          <div class="drift-score">+<span id="hud-drift-pts">0</span></div>
+          <div class="drift-meta"><span id="hud-drift-combo">x1.0</span> DRIFT • <span id="hud-drift-angle">0°</span></div>
+        </div>
+        <div id="hud-stunt-banner" class="stunt-banner hidden"></div>
+        <div id="hud-wrongway" class="wrongway-banner hidden">WRONG WAY</div>
+      </div>
+
+      <div class="hud-top-right">
+        <div id="hud-env-badge" class="fps-badge env-badge">NIGHT • CLEAR</div>
+        <div id="hud-fps-badge" class="fps-badge">60 FPS</div>
+        <button id="btn-hud-reset" class="hud-btn" title="Reset Vehicle" data-sound="click">⟲ RESET</button>
+        <button id="btn-hud-camera" class="hud-btn" title="Switch Camera" data-sound="click">CAM: CHASE</button>
+        <button id="btn-hud-pause" class="hud-btn pause-btn" title="Pause" data-sound="click">❚❚</button>
+      </div>
+    </div>
+
+    <!-- Stuck Recovery Prompt -->
+    <div id="stuck-prompt" class="stuck-prompt hidden">
+      <span>VEHICLE OBSTRUCTED</span>
+      <button id="btn-stuck-reset" class="btn-primary">RESET TO TRACK</button>
+    </div>
+
+    <!-- Countdown Overlay -->
+    <div id="countdown-overlay" class="countdown-overlay hidden">
+      <div id="countdown-text" class="countdown-text">3</div>
+    </div>
+
+    <!-- Bottom Telemetry + Multi-Touch Controls -->
+    <div class="hud-bottom safe-pad-bottom">
+      <div class="touch-left">
+        <button id="ctrl-left" class="touch-pad steer-pad" aria-label="Steer Left">◀</button>
+        <button id="ctrl-right" class="touch-pad steer-pad" aria-label="Steer Right">▶</button>
+      </div>
+
+      <div class="telemetry-cluster">
+        <div class="nitro-bar-wrap">
+          <div class="nitro-label-row">
+            <span>NITRO</span>
+            <span id="hud-perfect-nitro" class="perfect-tag hidden">PERFECT ZONE!</span>
+          </div>
+          <div class="nitro-bar-bg">
+            <div class="nitro-sweet-zone"></div>
+            <div id="hud-nitro-fill" class="nitro-bar-fill" style="width: 55%"></div>
+          </div>
+        </div>
+        <div class="speed-gear-row">
+          <div class="speed-readout">
+            <span id="hud-speed" class="speed-num">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+          <div class="gear-readout">
+            <span class="gear-label">GEAR</span>
+            <span id="hud-gear" class="gear-num">N</span>
+          </div>
+        </div>
+        <div class="rpm-bar-bg">
+          <div id="hud-rpm-fill" class="rpm-bar-fill" style="width: 15%"></div>
+        </div>
+        <div class="drift-total-row">
+          <span>DRIFT TOTAL: <strong id="hud-total-drift">0</strong></span>
+          <span>STUNTS: <strong id="hud-total-stunt">0</strong></span>
+        </div>
+      </div>
+
+      <div class="touch-right">
+        <div class="right-top-row">
+          <button id="ctrl-nitro" class="touch-pad nitro-pad" aria-label="Nitro">NITRO</button>
+          <button id="ctrl-handbrake" class="touch-pad drift-pad" aria-label="Handbrake Drift">DRIFT</button>
+        </div>
+        <div class="right-bottom-row">
+          <button id="ctrl-brake" class="touch-pad brake-pad" aria-label="Brake or Reverse">BRAKE</button>
+          <button id="ctrl-gas" class="touch-pad gas-pad" aria-label="Throttle">GAS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="pause-modal" class="modal-backdrop hidden">
+    <div class="modal-panel compact-modal">
+      <h2>RACE PAUSED</h2>
+      <div class="pause-actions">
+        <button id="btn-pause-resume" class="btn-play-now full-w">RESUME RACE</button>
+        <button id="btn-pause-restart" class="btn-secondary full-w">RESTART EVENT</button>
+        <button id="btn-pause-camera" class="btn-secondary full-w">SWITCH CAMERA</button>
+        <button id="btn-pause-settings" class="btn-secondary full-w">AUDIO &amp; GRAPHICS</button>
+        <button id="btn-pause-quit" class="btn-danger full-w">EXIT TO MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results Overlay -->
+  <div id="results-modal" class="modal-backdrop hidden">
+    <div class="modal-panel results-panel">
+      <div id="results-badge" class="modal-kicker">EVENT COMPLETE</div>
+      <h2 id="results-title">1ST PLACE VICTORY</h2>
+      <div id="results-stars" class="results-stars">★★★</div>
+      <div id="results-stats" class="results-stats"></div>
+      <div id="results-rewards" class="results-rewards"></div>
+      <div class="results-actions">
+        <button id="btn-results-restart" class="btn-secondary">RACE AGAIN</button>
+        <button id="btn-results-menu" class="btn-play-now">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exit Confirmation Modal (Android Back on Main Menu) -->
+  <div id="exit-modal" class="modal-backdrop hidden">
+    <div class="modal-panel compact-modal">
+      <h2>EXIT NEON LEGENDS?</h2>
+      <p class="modal-copy">Your career progress, garage upgrades, and records are saved locally.</p>
+      <div class="results-actions">
+        <button id="btn-exit-cancel" class="btn-secondary">STAY</button>
+        <button id="btn-exit-confirm" class="btn-danger">EXIT GAME</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

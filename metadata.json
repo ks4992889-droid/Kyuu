@@ -1,0 +1,6 @@
+{
+  "name": "NEON LEGENDS",
+  "description": "High-speed 3D arcade racing game with 8 custom supercars, 3 tracks, drifting, nitro, stunts, and career mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

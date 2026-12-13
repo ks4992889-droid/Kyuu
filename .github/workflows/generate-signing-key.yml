@@ -1,0 +1,90 @@
+name: Generate Permanent Android Signing Key (Run Once)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_one_time_generation:
+        description: "WARNING: Run ONLY ONCE to create your permanent Android upload keystore. Confirm?"
+        type: boolean
+        required: true
+        default: true
+
+jobs:
+  generate-upload-keystore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Verify manual one-time confirmation
+        if: ${{ !inputs.confirm_one_time_generation }}
+        run: |
+          echo "Key generation cancelled because confirmation was unchecked."
+          exit 1
+
+      - name: Validate required keystore password secrets
+        env:
+          STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set +x
+          if [ -z "$STORE_PASS" ] || [ -z "$KEY_PASS" ]; then
+            echo "ERROR: Missing RELEASE_STORE_PASSWORD or RELEASE_KEY_PASSWORD in GitHub repository secrets."
+            exit 1
+          fi
+          if [ "${#STORE_PASS}" -lt 6 ] || [ "${#KEY_PASS}" -lt 6 ]; then
+            echo "ERROR: Keystore and key passwords must each be at least 6 characters long."
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Generate permanent 4096-bit RSA upload keystore (JKS)
+        env:
+          STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set +x
+          KEYSTORE_OUT="${{ runner.temp }}/neonlegends-upload-key.jks"
+          rm -f "$KEYSTORE_OUT"
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE_OUT" \
+            -storetype JKS \
+            -keyalg RSA \
+            -keysize 4096 \
+            -validity 10000 \
+            -alias neonlegends-upload \
+            -storepass:env STORE_PASS \
+            -keypass:env KEY_PASS \
+            -dname "CN=NEON LEGENDS, OU=Mobile Racing, O=Neon Legends Studio, L=San Francisco, ST=CA, C=US"
+          keytool -list -keystore "$KEYSTORE_OUT" -storepass:env STORE_PASS -alias neonlegends-upload
+
+      - name: Upload JKS keystore as private workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: neonlegends-upload-keystore
+          path: ${{ runner.temp }}/neonlegends-upload-key.jks
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Clean temporary keystore from runner
+        if: always()
+        run: rm -f "${{ runner.temp }}/neonlegends-upload-key.jks"
+
+      - name: Write one-time security notice
+        run: |
+          {
+            echo "## IMPORTANT: Permanent Upload Keystore Generated"
+            echo ""
+            echo "**DO NOT RUN THIS WORKFLOW AGAIN** after storing your key, or future APKs will have a different signature and will fail to update existing installs."
+            echo ""
+            echo "Next steps:"
+            echo "1. Download the private \`neonlegends-upload-keystore\` artifact from this workflow run."
+            echo "2. Base64-encode \`neonlegends-upload-key.jks\` locally and save it as the GitHub Secret \`RELEASE_KEYSTORE_BASE64\`."
+            echo "3. Ensure \`RELEASE_KEY_ALIAS\` is set to \`neonlegends-upload\`."
+            echo "4. Store a secure offline backup of \`neonlegends-upload-key.jks\` and delete the workflow artifact once verified."
+          } >> "$GITHUB_STEP_SUMMARY"
