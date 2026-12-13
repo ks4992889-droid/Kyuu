@@ -188,18 +188,145 @@ jobs:
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
           set +x
+          set -euo pipefail
           KEYSTORE_FILE="${{ runner.temp }}/neonlegends-upload.jks"
           rm -f "$KEYSTORE_FILE"
-          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
-          if [ ! -s "$KEYSTORE_FILE" ]; then
-            echo "::error::Decoded keystore is empty. Verify RELEASE_KEYSTORE_BASE64 contains valid Base64 of neonlegends-upload.jks."
+
+          python3 - "$KEYSTORE_FILE" <<'PY'
+          import base64, io, os, re, sys, zipfile
+
+          out_path = sys.argv[1]
+          raw = os.environ.get("KEYSTORE_B64", "")
+
+          def fail(summary_title, detail, action_msg):
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as f:
+                      f.write(f"### {summary_title}\n\n{detail}\n\n{action_msg}\n")
+              print(f"::error::{summary_title}: {detail}")
+              sys.exit(1)
+
+          s = raw.strip()
+          if (len(s) >= 2) and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+              s = s[1:-1].strip()
+          if s.lower().startswith("data:") and ";base64," in s[:128].lower():
+              s = s.split(",", 1)[1]
+
+          # Remove any whitespace (newlines, spaces, tabs) and normalize URL-safe Base64 if present
+          s = re.sub(r"\s+", "", s).replace("-", "+").replace("_", "/")
+          if not s:
+              fail(
+                  "Invalid RELEASE_KEYSTORE_BASE64",
+                  "The secret is empty after trimming whitespace.",
+                  "Re-generate Base64 from `neonlegends-upload.jks` using `tools/keystore-to-base64.html` and save it in `RELEASE_KEYSTORE_BASE64`."
+              )
+
+          pad = (-len(s)) % 4
+          if pad == 1:
+              fail(
+                  "Invalid RELEASE_KEYSTORE_BASE64",
+                  f"Corrupted or truncated Base64 string (length={len(s)} mod 4 == 1).",
+                  "Copy the complete Base64 string from `neonlegends-upload.jks` without cutting off characters."
+              )
+          s_padded = s + ("=" * pad)
+
+          if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", s_padded):
+              bad_chars = sorted(set(re.findall(r"[^A-Za-z0-9+/=]", s_padded)))
+              fail(
+                  "Invalid RELEASE_KEYSTORE_BASE64",
+                  f"Contains non-Base64 character(s) ({len(bad_chars)} distinct invalid character types).",
+                  "Make sure you pasted only the Base64 text of `neonlegends-upload.jks` (not a password, file path, or keytool output)."
+              )
+
+          try:
+              data = base64.b64decode(s_padded, validate=True)
+          except Exception as exc:
+              fail(
+                  "Invalid RELEASE_KEYSTORE_BASE64",
+                  f"Base64 decode failed: {exc}",
+                  "Re-encode `neonlegends-upload.jks` locally using `tools/keystore-to-base64.html` and update `RELEASE_KEYSTORE_BASE64`."
+              )
+
+          if len(data) < 32:
+              fail(
+                  "Invalid RELEASE_KEYSTORE_BASE64",
+                  f"Decoded output is too small ({len(data)} bytes) to be a valid Android keystore.",
+                  "Make sure you encoded `neonlegends-upload.jks` itself rather than a text string."
+              )
+
+          # Recover gracefully if the user encoded neonlegends-upload-keystore.zip instead of extracting the .jks first
+          if data[:4] == b"PK\x03\x04":
+              try:
+                  with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                      candidates = [n for n in zf.namelist() if n.endswith(".jks") or n.endswith(".keystore")]
+                      preferred = [n for n in candidates if os.path.basename(n) == "neonlegends-upload.jks"]
+                      target = preferred[0] if preferred else (candidates[0] if len(candidates) == 1 else None)
+                      if not target:
+                          fail(
+                              "RELEASE_KEYSTORE_BASE64 Contains a ZIP Without a Unique .jks",
+                              f"ZIP entries found: {zf.namelist()}",
+                              "Extract `neonlegends-upload.jks` from the ZIP archive, convert the `.jks` file to Base64, and update `RELEASE_KEYSTORE_BASE64`."
+                          )
+                      data = zf.read(target)
+                      print(f"Notice: Extracted '{target}' from uploaded ZIP archive ({len(data)} bytes).")
+              except zipfile.BadZipFile:
+                  fail(
+                      "Invalid RELEASE_KEYSTORE_BASE64",
+                      "Decoded bytes look like a truncated ZIP archive.",
+                      "Extract `neonlegends-upload.jks` first and encode only that `.jks` file."
+                  )
+
+          # Check JKS (0xFEEDFEED) or PKCS12 (0x30) magic bytes
+          is_jks = data[:4] == b"\xfe\xed\xfe\xed"
+          is_pkcs12 = data[0:1] == b"\x30"
+          if not (is_jks or is_pkcs12):
+              fail(
+                  "RELEASE_KEYSTORE_BASE64 Is Not a Valid Keystore",
+                  f"Decoded {len(data)} bytes, but header bytes ({data[:4].hex()}) do not match JKS or PKCS12 format.",
+                  "Make sure you encoded the binary `neonlegends-upload.jks` file (JKS files start with Base64 `/u3+7Q...`)."
+              )
+
+          with open(out_path, "wb") as f:
+              f.write(data)
+          os.chmod(out_path, 0o600)
+          print(f"Decoded valid keystore ({'JKS' if is_jks else 'PKCS12'}, {len(data)} bytes).")
+          PY
+
+          ALIAS_CLEAN="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ -z "$ALIAS_CLEAN" ]; then
+            echo "::error::RELEASE_KEY_ALIAS is empty."
             exit 1
           fi
-          LIST_OUT=$(keytool -list -v -keystore "$KEYSTORE_FILE" -storepass:env STORE_PASS -alias "$KEY_ALIAS")
+
+          set +e
+          LIST_OUT=$(keytool -list -v -keystore "$KEYSTORE_FILE" -storepass:env STORE_PASS -alias "$ALIAS_CLEAN" 2>&1)
+          KEYTOOL_RC=$?
+          set -e
+
+          if [ "$KEYTOOL_RC" -ne 0 ]; then
+            if echo "$LIST_OUT" | grep -qi "password was incorrect"; then
+              {
+                echo "### Incorrect Keystore Password"
+                echo "\`RELEASE_KEYSTORE_BASE64\` decoded as a valid keystore, but \`RELEASE_STORE_PASSWORD\` could not unlock it."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::RELEASE_STORE_PASSWORD is incorrect for this keystore."
+            elif echo "$LIST_OUT" | grep -qi "does not exist"; then
+              {
+                echo "### Key Alias Not Found"
+                echo "\`RELEASE_KEY_ALIAS\` was not found in \`neonlegends-upload.jks\`. Expected \`neonlegends-upload\`."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::Key alias specified in RELEASE_KEY_ALIAS does not exist in keystore (expected neonlegends-upload)."
+            else
+              echo "$LIST_OUT"
+              echo "::error::keytool failed to inspect decoded keystore."
+            fi
+            exit 1
+          fi
+
           echo "$LIST_OUT" | grep -E "Alias name:|Entry type:|Owner:|Signature algorithm name:|SHA256:" || true
           CERT_SHA256=$(echo "$LIST_OUT" | awk -F'SHA256:' '/SHA256:/ {gsub(/[ \t:]/, "", $2); print tolower($2); exit}')
           if [ -z "$CERT_SHA256" ]; then
-            echo "::error::Could not extract SHA-256 certificate fingerprint for alias $KEY_ALIAS."
+            echo "::error::Could not extract SHA-256 certificate fingerprint for alias."
             exit 1
           fi
           echo "EXPECTED_CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
@@ -218,10 +345,11 @@ jobs:
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
           set +x
+          ALIAS_CLEAN="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           ./gradlew :app:assembleRelease --no-daemon \
             -Pandroid.injected.signing.store.file="${{ runner.temp }}/neonlegends-upload.jks" \
             -Pandroid.injected.signing.store.password="$STORE_PASS" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.alias="$ALIAS_CLEAN" \
             -Pandroid.injected.signing.key.password="$KEY_PASS"
 
       - name: Verify APK signature, key match, package ID, and SHA-256
