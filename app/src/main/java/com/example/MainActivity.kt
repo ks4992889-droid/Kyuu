@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         configureImmersiveMode()
         assetHandler = LocalAssetHandler(applicationContext)
+        cleanStaleWebViewSeeds()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -180,6 +181,18 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun cleanStaleWebViewSeeds() {
+        runCatching {
+            val webViewDir = java.io.File(applicationContext.dataDir, "app_webview")
+            if (webViewDir.isDirectory) {
+                listOf("variations_seed", "variations_seed_new", "variations_seed_stamp")
+                    .map { java.io.File(webViewDir, it) }
+                    .filter { it.isFile && it.length() == 0L }
+                    .forEach { it.delete() }
+            }
+        }
+    }
+
     private fun startWatchdog() {
         watchdogJob?.cancel()
         watchdogJob = lifecycleScope.launch {
@@ -233,7 +246,6 @@ class MainActivity : ComponentActivity() {
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
-                        databaseEnabled = true
                         mediaPlaybackRequiresUserGesture = false
                         allowFileAccess = false
                         allowContentAccess = false
