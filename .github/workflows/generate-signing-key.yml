@@ -17,23 +17,58 @@ jobs:
 
     steps:
       - name: Verify manual one-time confirmation
-        if: ${{ !inputs.confirm_one_time_generation }}
+        if: ${{ inputs.confirm_one_time_generation != true && inputs.confirm_one_time_generation != 'true' }}
         run: |
-          echo "Key generation cancelled because confirmation was unchecked."
+          {
+            echo "### Key Generation Cancelled"
+            echo "You must check **confirm_one_time_generation** before running this workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Key generation cancelled because confirmation was unchecked."
           exit 1
 
-      - name: Validate required keystore password secrets
+      - name: Preflight check — prevent duplicate key & validate secrets
         env:
           STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          EXISTING_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           set +x
-          if [ -z "$STORE_PASS" ] || [ -z "$KEY_PASS" ]; then
-            echo "ERROR: Missing RELEASE_STORE_PASSWORD or RELEASE_KEY_PASSWORD in GitHub repository secrets."
+          if [ -n "$EXISTING_KEYSTORE_B64" ]; then
+            {
+              echo "### Permanent Signing Key Already Exists"
+              echo ""
+              echo "The secret \`RELEASE_KEYSTORE_BASE64\` is already configured in this repository."
+              echo "Refusing to silently generate a new keystore, because replacing your signing key would break app updates for existing users."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::RELEASE_KEYSTORE_BASE64 is already set. Refusing to regenerate an existing permanent signing key."
             exit 1
           fi
+
+          MISSING=""
+          [ -z "$STORE_PASS" ] && MISSING="$MISSING RELEASE_STORE_PASSWORD"
+          [ -z "$KEY_PASS" ] && MISSING="$MISSING RELEASE_KEY_PASSWORD"
+          if [ -n "$MISSING" ]; then
+            {
+              echo "### Missing GitHub Repository Secrets"
+              echo ""
+              echo "Before running this workflow, add these Repository Secrets under **Settings -> Secrets and variables -> Actions**:"
+              echo ""
+              for s in $MISSING; do
+                echo "- \`$s\` (minimum 6 characters)"
+              done
+              echo ""
+              echo "Missing:$MISSING"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Missing required GitHub repository secret(s):$MISSING. Add them in Settings -> Secrets and variables -> Actions, then re-run."
+            exit 1
+          fi
+
           if [ "${#STORE_PASS}" -lt 6 ] || [ "${#KEY_PASS}" -lt 6 ]; then
-            echo "ERROR: Keystore and key passwords must each be at least 6 characters long."
+            {
+              echo "### Invalid Keystore Password Length"
+              echo "Both \`RELEASE_STORE_PASSWORD\` and \`RELEASE_KEY_PASSWORD\` must be at least 6 characters long (required by Android keytool)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::RELEASE_STORE_PASSWORD and RELEASE_KEY_PASSWORD must each be at least 6 characters long."
             exit 1
           fi
 
@@ -43,13 +78,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Generate permanent 4096-bit RSA upload keystore (JKS)
+      - name: Generate permanent 4096-bit RSA upload keystore (neonlegends-upload.jks)
         env:
           STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set +x
-          KEYSTORE_OUT="${{ runner.temp }}/neonlegends-upload-key.jks"
+          if ! command -v keytool >/dev/null 2>&1; then
+            echo "::error::keytool command not found in PATH."
+            exit 1
+          fi
+          KEYSTORE_OUT="${{ runner.temp }}/neonlegends-upload.jks"
           rm -f "$KEYSTORE_OUT"
           keytool -genkeypair -noprompt \
             -keystore "$KEYSTORE_OUT" \
@@ -60,20 +99,24 @@ jobs:
             -alias neonlegends-upload \
             -storepass:env STORE_PASS \
             -keypass:env KEY_PASS \
-            -dname "CN=NEON LEGENDS, OU=Mobile Racing, O=Neon Legends Studio, L=San Francisco, ST=CA, C=US"
+            -dname "CN=NEON LEGENDS 3D, OU=Mobile Racing, O=Neon Legends Studio, L=San Francisco, ST=CA, C=US"
+          if [ ! -s "$KEYSTORE_OUT" ]; then
+            echo "::error::Failed to create neonlegends-upload.jks."
+            exit 1
+          fi
           keytool -list -keystore "$KEYSTORE_OUT" -storepass:env STORE_PASS -alias neonlegends-upload
 
-      - name: Upload JKS keystore as private workflow artifact
+      - name: Upload neonlegends-upload.jks as private workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: neonlegends-upload-keystore
-          path: ${{ runner.temp }}/neonlegends-upload-key.jks
+          path: ${{ runner.temp }}/neonlegends-upload.jks
           retention-days: 7
           if-no-files-found: error
 
       - name: Clean temporary keystore from runner
         if: always()
-        run: rm -f "${{ runner.temp }}/neonlegends-upload-key.jks"
+        run: rm -f "${{ runner.temp }}/neonlegends-upload.jks"
 
       - name: Write one-time security notice
         run: |
@@ -83,8 +126,8 @@ jobs:
             echo "**DO NOT RUN THIS WORKFLOW AGAIN** after storing your key, or future APKs will have a different signature and will fail to update existing installs."
             echo ""
             echo "Next steps:"
-            echo "1. Download the private \`neonlegends-upload-keystore\` artifact from this workflow run."
-            echo "2. Base64-encode \`neonlegends-upload-key.jks\` locally and save it as the GitHub Secret \`RELEASE_KEYSTORE_BASE64\`."
-            echo "3. Ensure \`RELEASE_KEY_ALIAS\` is set to \`neonlegends-upload\`."
-            echo "4. Store a secure offline backup of \`neonlegends-upload-key.jks\` and delete the workflow artifact once verified."
+            echo "1. Download the private \`neonlegends-upload-keystore\` artifact from this workflow run (contains \`neonlegends-upload.jks\`)."
+            echo "2. Base64-encode \`neonlegends-upload.jks\` locally and save it as GitHub Secret \`RELEASE_KEYSTORE_BASE64\`."
+            echo "3. Set GitHub Secret \`RELEASE_KEY_ALIAS\` to \`neonlegends-upload\`."
+            echo "4. Keep an offline backup of \`neonlegends-upload.jks\` and delete this workflow artifact after saving the secret."
           } >> "$GITHUB_STEP_SUMMARY"
