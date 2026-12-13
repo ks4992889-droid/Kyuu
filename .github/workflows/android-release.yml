@@ -10,22 +10,8 @@ jobs:
       contents: read
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Preflight check — validate all 4 signing secrets
+        shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -51,7 +37,151 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Android SDK (API 36.1 & Build-Tools 36.0.0)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            SDK_DIR="$HOME/android-sdk"
+            mkdir -p "$SDK_DIR"
+          elif [ ! -w "$SDK_DIR" ]; then
+            if command -v sudo >/dev/null 2>&1; then
+              sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR" || {
+                SDK_DIR="$HOME/android-sdk"
+                mkdir -p "$SDK_DIR"
+              }
+            else
+              SDK_DIR="$HOME/android-sdk"
+              mkdir -p "$SDK_DIR"
+            fi
+          fi
+
+          find_sdkmanager() {
+            if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+              echo "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+              return 0
+            fi
+            for candidate in "$SDK_DIR"/cmdline-tools/*/bin/sdkmanager; do
+              if [ -x "$candidate" ]; then
+                echo "$candidate"
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          SDKMANAGER="$(find_sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Preinstalled sdkmanager not found; downloading Android Command-line Tools..."
+            TMP_TOOLS_ZIP="${RUNNER_TEMP:-/tmp}/commandlinetools-linux.zip"
+            TMP_TOOLS_DIR="${RUNNER_TEMP:-/tmp}/cmdline-tools-unpack"
+            rm -rf "$TMP_TOOLS_ZIP" "$TMP_TOOLS_DIR"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip" -o "$TMP_TOOLS_ZIP"
+            mkdir -p "$TMP_TOOLS_DIR" "$SDK_DIR/cmdline-tools"
+            unzip -q "$TMP_TOOLS_ZIP" -d "$TMP_TOOLS_DIR"
+            rm -rf "$SDK_DIR/cmdline-tools/latest"
+            mv "$TMP_TOOLS_DIR/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
+            rm -rf "$TMP_TOOLS_ZIP" "$TMP_TOOLS_DIR"
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          dump_diagnostics() {
+            echo "=== Android SDK Diagnostics ==="
+            echo "SDK_DIR=$SDK_DIR"
+            echo "ANDROID_HOME=${ANDROID_HOME:-<unset>}"
+            echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-<unset>}"
+            echo "JAVA_HOME=${JAVA_HOME:-<unset>}"
+            echo "SDKMANAGER=${SDKMANAGER:-<unset>}"
+            java -version 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --version 2>&1 || true
+            df -h "$SDK_DIR" 2>&1 || true
+            ls -la "$SDK_DIR" 2>&1 || true
+            ls -la "$SDK_DIR/cmdline-tools" 2>&1 || true
+            ls -la "$SDK_DIR/platforms" 2>&1 || true
+            ls -la "$SDK_DIR/build-tools" 2>&1 || true
+            ls -la "$SDK_DIR/licenses" 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --list_installed 2>&1 || true
+          }
+
+          echo "Using sdkmanager: $SDKMANAGER (SDK_DIR=$SDK_DIR)"
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" --version || {
+            echo "::error::sdkmanager failed to run."
+            dump_diagnostics
+            exit 1
+          }
+
+          mkdir -p "$SDK_DIR/licenses"
+          set +o pipefail
+          if ! printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses; then
+            echo "::error::Failed to accept Android SDK licenses."
+            {
+              echo "### Android SDK License Acceptance Failed"
+              echo "Could not accept Android SDK licenses using \`$SDKMANAGER\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            dump_diagnostics
+            exit 1
+          fi
+          set -o pipefail
+
+          REQUIRED_PACKAGES=(
+            "platform-tools"
+            "build-tools;36.0.0"
+            "platforms;android-36.1"
+            "platforms;android-36"
+          )
+          echo "Installing required Android SDK packages: ${REQUIRED_PACKAGES[*]}"
+          if ! "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "${REQUIRED_PACKAGES[@]}"; then
+            echo "::error::Failed to install required Android SDK packages: ${REQUIRED_PACKAGES[*]}"
+            {
+              echo "### Android SDK Package Installation Failed"
+              echo "Failed installing: \`${REQUIRED_PACKAGES[*]}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            dump_diagnostics
+            exit 1
+          fi
+
+          for required_file in \
+            "$SDK_DIR/platforms/android-36.1/android.jar" \
+            "$SDK_DIR/platforms/android-36/android.jar" \
+            "$SDK_DIR/build-tools/36.0.0/apksigner" \
+            "$SDK_DIR/build-tools/36.0.0/aapt2" \
+            "$SDK_DIR/licenses/android-sdk-license"; do
+            if [ ! -e "$required_file" ]; then
+              echo "::error::Missing required SDK artifact after setup: $required_file"
+              dump_diagnostics
+              exit 1
+            fi
+          done
+
+          {
+            echo "ANDROID_HOME=$SDK_DIR"
+            echo "ANDROID_SDK_ROOT=$SDK_DIR"
+          } >> "$GITHUB_ENV"
+          {
+            echo "$(dirname "$SDKMANAGER")"
+            echo "$SDK_DIR/platform-tools"
+            echo "$SDK_DIR/build-tools/36.0.0"
+          } >> "$GITHUB_PATH"
+
+          echo "Android SDK setup complete."
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" --list_installed || true
+
       - name: Decode permanent keystore & verify alias
+        shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -81,6 +211,7 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build signed release APK
+        shell: bash
         env:
           STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
@@ -94,6 +225,7 @@ jobs:
             -Pandroid.injected.signing.key.password="$KEY_PASS"
 
       - name: Verify APK signature, key match, package ID, and SHA-256
+        shell: bash
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK" ]; then
@@ -117,9 +249,9 @@ jobs:
           fi
 
           if [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
-            BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK" | head -n 3)
-            echo "$BADGING"
-            if ! echo "$BADGING" | grep -q "name='com.neonlegends.racing'"; then
+            BADGING_FULL=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK")
+            printf '%s\n' "$BADGING_FULL" | sed -n '1,3p'
+            if ! printf '%s\n' "$BADGING_FULL" | grep -q "name='com.neonlegends.racing'"; then
               echo "::error::Package ID mismatch! Expected com.neonlegends.racing"
               exit 1
             fi
@@ -133,7 +265,7 @@ jobs:
         run: rm -f "${{ runner.temp }}/neonlegends-upload.jks"
 
       - name: Upload signed release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: neon-legends-release-apk
           path: |
