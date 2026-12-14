@@ -369,26 +369,85 @@ jobs:
       - name: Verify APK signature, key match, package ID, and SHA-256
         shell: bash
         run: |
+          set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK" ]; then
             echo "::error::Signed release APK not found at $APK"
             exit 1
           fi
           SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          BUILD_TOOLS_DIR=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
-          VERIFY_OUT=$("$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK")
-          echo "$VERIFY_OUT"
+          if [ -x "$SDK_DIR/build-tools/36.0.0/apksigner" ]; then
+            BUILD_TOOLS_DIR="$SDK_DIR/build-tools/36.0.0"
+          else
+            BUILD_TOOLS_DIR=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
+          fi
+          echo "Using build-tools: $BUILD_TOOLS_DIR"
 
-          if echo "$VERIFY_OUT" | grep -q "CN=Android Debug"; then
+          set +e
+          VERIFY_OUT=$("$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK" 2>&1)
+          APKSIGNER_RC=$?
+          set -e
+          printf '%s\n' "$VERIFY_OUT"
+          if [ "$APKSIGNER_RC" -ne 0 ]; then
+            echo "::error::apksigner verification failed with exit code $APKSIGNER_RC."
+            exit "$APKSIGNER_RC"
+          fi
+
+          if printf '%s\n' "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
             echo "::error::Release APK appears to be signed with a debug key!"
             exit 1
           fi
 
-          APK_CERT_SHA256=$(echo "$VERIFY_OUT" | awk -F'SHA-256 digest:' '/Signer #1 certificate SHA-256 digest:/ {gsub(/[ \t]/, "", $2); print tolower($2); exit}')
-          if [ -n "${EXPECTED_CERT_SHA256:-}" ] && [ "$APK_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::APK certificate digest ($APK_CERT_SHA256) does not match keystore alias certificate ($EXPECTED_CERT_SHA256)!"
-            exit 1
-          fi
+          export VERIFY_OUT
+          python3 - <<'PY'
+          import os, re, sys
+
+          verify_out = os.environ.get("VERIFY_OUT", "")
+          expected = re.sub(r"[^0-9a-f]", "", os.environ.get("EXPECTED_CERT_SHA256", "").lower())
+
+          if len(expected) != 64:
+              print(f"::error::EXPECTED_CERT_SHA256 is missing or invalid ('{expected}').")
+              sys.exit(1)
+
+          # Match any apksigner signer certificate SHA-256 line:
+          # - "Signer #1 certificate SHA-256 digest: <hex>"
+          # - "Signer (minSdkVersion=24, maxSdkVersion=2147483647) certificate SHA-256 digest: <hex>"
+          # - "Signer #1 (minSdkVersion=...) certificate SHA-256 digest: <hex>"
+          # Explicitly avoids matching "public key SHA-256 digest:" and "SourceStamp ...".
+          raw_matches = re.findall(
+              r"^\s*Signer\b[^\r\n]*?\bcertificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]+)\s*$",
+              verify_out,
+              flags=re.MULTILINE | re.IGNORECASE,
+          )
+          digests = [re.sub(r"[^0-9a-f]", "", m.lower()) for m in raw_matches]
+          digests = [d for d in digests if len(d) == 64]
+
+          if not digests:
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as f:
+                      f.write("### APK Certificate Digest Extraction Failed\n\n")
+                      f.write("`apksigner verify` succeeded, but no signer certificate SHA-256 digest line matched.\n\n")
+                      f.write("```text\n" + verify_out + "\n```\n")
+              print("::error::Could not extract APK signing certificate SHA-256 digest from apksigner output.")
+              sys.exit(1)
+
+          unique_digests = sorted(set(digests))
+          print(f"Extracted APK signer certificate SHA-256 digest(s): {', '.join(unique_digests)}")
+          print(f"Expected keystore alias certificate SHA-256 digest: {expected}")
+
+          if unique_digests != [expected]:
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as f:
+                      f.write("### APK Signing Certificate Mismatch\n\n")
+                      f.write(f"- APK certificate SHA-256: `{', '.join(unique_digests)}`\n")
+                      f.write(f"- Keystore alias certificate SHA-256: `{expected}`\n")
+              print(f"::error::APK certificate digest ({', '.join(unique_digests)}) does not match keystore alias certificate ({expected})!")
+              sys.exit(1)
+
+          print("Strict certificate match verified successfully.")
+          PY
 
           if [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
             BADGING_FULL=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK")
