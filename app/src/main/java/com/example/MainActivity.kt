@@ -64,7 +64,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.ads.AdController
-import com.example.ads.DisabledAdController
+import com.example.ads.AdManager
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonDarkBackground
 import com.example.ui.theme.NeonErrorRed
@@ -82,7 +82,8 @@ class MainActivity : ComponentActivity() {
 
     private var webView: WebView? = null
     private lateinit var assetHandler: LocalAssetHandler
-    private val adController: AdController = DisabledAdController()
+    private val adManager: AdManager = AdManager()
+    private val adController: AdController = adManager
 
     private var isGameReady by mutableStateOf(false)
     private var loadProgress by mutableFloatStateOf(0.15f)
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
         configureImmersiveMode()
         assetHandler = LocalAssetHandler(applicationContext)
         cleanStaleWebViewSeeds()
+        adManager.initialize(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -172,6 +174,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         watchdogJob?.cancel()
+        adManager.destroy()
         webView?.apply {
             stopLoading()
             removeJavascriptInterface("NeonBridge")

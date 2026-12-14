@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Privacy Policy — NEON LEGENDS 3D</title>
+  <style>
+    :root {
+      --bg: #06080d;
+      --panel: #0e131e;
+      --panel-alt: rgba(255, 255, 255, 0.035);
+      --border: rgba(0, 229, 255, 0.28);
+      --cyan: #00e5ff;
+      --gold: #ffd166;
+      --text: #f1f5f9;
+      --muted: #c8d2e0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: radial-gradient(circle at top, #11192a 0%, var(--bg) 65%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.62;
+    }
+    main {
+      max-width: 840px;
+      margin: 0 auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    .kicker {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: var(--cyan);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+    .meta {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .notice {
+      background: rgba(255, 209, 102, 0.1);
+      border: 1px solid rgba(255, 209, 102, 0.45);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13px;
+      color: #ffe9b3;
+      margin-bottom: 20px;
+    }
+    .future-box {
+      background: rgba(0, 229, 255, 0.08);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 14px 0;
+    }
+    h2 {
+      margin: 24px 0 10px;
+      font-size: 17px;
+      color: var(--cyan);
+      border-bottom: 1px solid rgba(0, 229, 255, 0.18);
+      padding-bottom: 4px;
+    }
+    h3 {
+      margin: 14px 0 6px;
+      font-size: 14px;
+      color: #ffffff;
+    }
+    p, li {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    ul {
+      padding-left: 20px;
+      margin: 8px 0 12px;
+    }
+    li { margin-bottom: 6px; }
+    code {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #e2e8f0;
+      font-size: 12.5px;
+    }
+    strong { color: #ffffff; }
+    a { color: var(--cyan); }
+  </style>
+</head>
+<body>
+  <main id="privacy-policy-content">
+    <div class="kicker">NEON LEGENDS 3D &bull; LEGAL &amp; PRIVACY</div>
+    <h1>Privacy Policy</h1>
+    <div class="meta">
+      <div><strong>Application:</strong> NEON LEGENDS 3D (Package ID: <code>com.neonlegends.racing</code>)</div>
+      <div><strong>Effective Date:</strong> <code>[EFFECTIVE_DATE &mdash; e.g., YYYY-MM-DD]</code> &bull; <strong>Last Updated:</strong> <code>[LAST_UPDATED_DATE &mdash; e.g., YYYY-MM-DD]</code></div>
+    </div>
+
+    <div class="notice">
+      <strong>Publisher Notice (Before Store Release):</strong> Replace all bracketed placeholders (<code>[...]</code>) with your real developer contact details before publishing on Google Play or enabling future advertising.
+    </div>
+
+    <h2>1. Developer &amp; Contact Information</h2>
+    <ul>
+      <li><strong>Developer / Publisher:</strong> <code>[DEVELOPER_NAME_OR_COMPANY]</code></li>
+      <li><strong>Privacy &amp; Support Email:</strong> <code>[DEVELOPER_CONTACT_EMAIL]</code></li>
+      <li><strong>Website / Support URL:</strong> <code>[DEVELOPER_WEBSITE_OR_SUPPORT_URL]</code></li>
+      <li><strong>Mailing Address (if applicable):</strong> <code>[MAILING_ADDRESS_IF_APPLICABLE]</code></li>
+    </ul>
+
+    <h2>2. Overview of the Current App Version</h2>
+    <p>
+      In its current release (<code>com.neonlegends.racing</code>), <strong>NEON LEGENDS 3D</strong> operates as an <strong>offline single-player Android racing game</strong>:
+    </p>
+    <ul>
+      <li><strong>No user accounts or sign-in</strong> are required or offered.</li>
+      <li><strong>No <code>INTERNET</code> permission</strong> or sensitive runtime permissions (such as location, camera, microphone, contacts, or media storage) are requested in <code>AndroidManifest.xml</code>.</li>
+      <li><strong>No advertising SDK, analytics SDK, or crash-reporting SDK</strong> is initialized or active in this release (<code>ADS_ENABLED = false</code>).</li>
+      <li>All game code, 3D models, audio, and UI load strictly from bundled local app assets inside an isolated WebView origin (<code>https://appassets.neonlegends.local/</code>).</li>
+    </ul>
+
+    <h2>3. Data Collection, Local Storage &amp; Processing</h2>
+    <h3>A. Locally Stored Gameplay &amp; Settings Data</h3>
+    <p>
+      To save your game progress on your device, <strong>NEON LEGENDS 3D</strong> uses WebView local storage (<code>window.localStorage</code>, key <code>neon_legends_save_v1</code>) to store:
+    </p>
+    <ul>
+      <li>Virtual credits, driver XP, and driver level</li>
+      <li>Unlocked vehicles, performance upgrades, and paint/rim/spoiler/decal customizations</li>
+      <li>Career mission completion and star ratings</li>
+      <li>Personal best lap times, drift scores, stunt scores, and lifetime gameplay stats</li>
+      <li>Daily supply drop claim date (derived from your device clock)</li>
+      <li>Audio volume, graphics quality, steering sensitivity, time-of-day, and weather preferences</li>
+    </ul>
+    <p>This data stays on your device and is <strong>not uploaded to the developer</strong>.</p>
+
+    <h3>B. WebView Runtime Storage &amp; Metrics Opt-Out</h3>
+    <p>
+      The Android System WebView stores standard DOM storage and runtime data inside the app's private sandbox directory. <code>android.webkit.WebView.MetricsOptOut</code> is set to <code>true</code> in <code>AndroidManifest.xml</code>, and stale empty Chromium seed files are cleaned locally at startup.
+    </p>
+
+    <h3>C. Android System Auto Backup &amp; Device Transfer</h3>
+    <p>
+      <code>AndroidManifest.xml</code> sets <code>android:allowBackup="true"</code> with default Android backup configuration. Depending on your Android system settings, Android Auto Backup or device-to-device transfer may back up local app data (such as save progress) to your Google account or new device under Google's platform controls.
+    </p>
+
+    <h3>D. Data Not Collected Today</h3>
+    <p>
+      The current release does not collect or transmit personal identity details, Google Advertising IDs (AAID), GPS location, camera/microphone recordings, contacts, or real-money payment details.
+    </p>
+
+    <h2>4. How Local Data Is Used</h2>
+    <p>
+      Locally stored data is used solely on your device to restore your garage, career progress, personal records, audio/graphics preferences, and daily reward eligibility.
+    </p>
+
+    <h2>5. Data Sharing &amp; Third-Party Services</h2>
+    <ul>
+      <li><strong>Developer / Advertising Sharing Today:</strong> None. Because the current APK declares no <code>INTERNET</code> permission and keeps advertising disabled, local gameplay data is not shared with third parties.</li>
+      <li><strong>Android OS Services:</strong> Google Play distribution, Android System WebView, and Android Auto Backup (if enabled on your device) are governed by Google's platform privacy policies.</li>
+      <li><strong>Build Configuration Note:</strong> The Gradle project includes Google Services plugin configuration without any active Firebase Analytics, Firestore, Auth, or AdMob runtime libraries compiled into the app.</li>
+    </ul>
+
+    <h2>6. Storage, Retention &amp; Security</h2>
+    <ul>
+      <li>Save data remains locally in your device's private app directory until you reset progress or uninstall/clear app storage.</li>
+      <li>The game WebView blocks external navigation and only serves trusted local assets.</li>
+    </ul>
+
+    <h2>7. Children's Privacy</h2>
+    <p>
+      In its current offline release, <strong>NEON LEGENDS 3D</strong> does not knowingly collect personal data from children or any users. Before enabling advertising in a future update, the developer must configure appropriate Google Play Families / child-directed and age-consent ad tags.
+    </p>
+
+    <h2>8. Your Rights &amp; Data Deletion Controls</h2>
+    <ul>
+      <li><strong>Reset In-App Progress:</strong> Go to <strong>Settings &rarr; Local Save Data &rarr; RESET PROGRESS</strong> to reset local save data and preferences to defaults.</li>
+      <li><strong>Clear All Local App Data:</strong> Open <strong>Android Settings &rarr; Apps &rarr; NEON LEGENDS &rarr; Storage &rarr; Clear Data</strong>, or uninstall the app.</li>
+      <li><strong>Android Backup Controls:</strong> Manage or disable device backups in your Android system backup settings.</li>
+      <li><strong>Contact:</strong> Reach out to <code>[DEVELOPER_CONTACT_EMAIL]</code> for privacy questions or requests.</li>
+    </ul>
+
+    <h2>9. Future Google AdMob Advertising (Currently Inactive)</h2>
+    <div class="future-box">
+      <p>
+        <strong>Status in This Release:</strong> Google AdMob advertising is <strong>OFF (<code>ADS_ENABLED = false</code>)</strong>. No ad SDK is initialized, no consent dialogs are triggered, and <strong>no advertising data collection occurs in this APK</strong>.
+      </p>
+      <p>
+        The practices below apply <strong>only if and after</strong> Google AdMob and Google's User Messaging Platform (UMP) consent flow are activated in a future update:
+      </p>
+      <ul>
+        <li><strong>Permissions Required When Enabled:</strong> <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, and Android Advertising ID permission as required by Android/Google Play.</li>
+        <li><strong>Data Processed Upon Activation:</strong> Google Mobile Ads SDK and ad partners may process Google Advertising ID (AAID), IP address (fraud prevention and approximate location), device/OS/app telemetry, and ad impression/interaction signals to serve banner, interstitial, or rewarded ads.</li>
+        <li><strong>UMP Consent Flow:</strong> Before requesting ads where legally required (e.g., EEA/UK/Switzerland and applicable US states), the app will request consent via Google UMP and allow users to manage or withdraw consent choices.</li>
+        <li><strong>Must Be Updated Before Activation:</strong> Update all <code>[...]</code> developer fields, publish this policy at a live HTTPS URL, set production AdMob App/Unit IDs, declare ad data types in Google Play Data Safety, verify age/child-directed settings, and remove this "currently inactive" notice.</li>
+      </ul>
+    </div>
+
+    <h2>10. Policy Updates</h2>
+    <p>
+      This Privacy Policy may be updated when new features or future advertising integrations are introduced. Updates will be indicated by a revised <strong>Last Updated</strong> date above and published at <code>[DEVELOPER_WEBSITE_OR_SUPPORT_URL]</code> as well as inside the app.
+    </p>
+  </main>
+</body>
+</html>

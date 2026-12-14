@@ -968,6 +968,10 @@ class NeonLegendsApp {
         <input id="set-steer" type="range" min="0.7" max="1.35" step="0.05" value="${s.steerSensitivity}" />
       </div>
       <div class="setting-row">
+        <span>Privacy Policy</span>
+        <button id="btn-view-privacy" class="btn-secondary">VIEW POLICY</button>
+      </div>
+      <div class="setting-row">
         <span>Local Save Data</span>
         <button id="btn-reset-save" class="btn-danger">RESET PROGRESS</button>
       </div>
@@ -1012,11 +1016,55 @@ class NeonLegendsApp {
       this.input.sensitivity = s.steerSensitivity;
       this.save.save();
     });
+    body.querySelector('#btn-view-privacy').addEventListener('click', () => {
+      this.openPrivacyPolicyModal();
+    });
     body.querySelector('#btn-reset-save').addEventListener('click', () => {
       this.save.resetAll();
       modal.classList.add('hidden');
       this.enterMenuShowroom();
     });
+  }
+
+  async openPrivacyPolicyModal() {
+    this.sound.playUi('click');
+    const modal = document.getElementById('info-modal');
+    const title = document.getElementById('info-modal-title');
+    const body = document.getElementById('info-modal-body');
+    title.textContent = 'PRIVACY POLICY';
+    body.innerHTML = `
+      <div class="privacy-viewer">
+        <p class="privacy-loading">Loading offline Privacy Policy...</p>
+      </div>
+      <div class="privacy-actions">
+        <button id="btn-privacy-back" class="btn-secondary">← BACK TO SETTINGS</button>
+      </div>
+    `;
+    modal.classList.remove('hidden');
+
+    body.querySelector('#btn-privacy-back')?.addEventListener('click', () => {
+      this.openSettingsModal();
+    });
+
+    try {
+      const resp = await fetch('privacy-policy.html');
+      if (!resp.ok) throw new Error('Policy asset unavailable');
+      const html = await resp.text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const mainNode = doc.getElementById('privacy-policy-content') || doc.body;
+      const viewer = body.querySelector('.privacy-viewer');
+      if (viewer && mainNode) {
+        viewer.innerHTML = mainNode.innerHTML;
+      }
+    } catch (_err) {
+      const viewer = body.querySelector('.privacy-viewer');
+      if (viewer) {
+        viewer.innerHTML = `
+          <p><strong>NEON LEGENDS 3D</strong> stores gameplay progress and audio/graphics settings locally on your device.</p>
+          <p>Advertising is disabled in this release (ADS_ENABLED = false) and no ad SDK collects or transmits data.</p>
+        `;
+      }
+    }
   }
 
   openProfileModal() {
